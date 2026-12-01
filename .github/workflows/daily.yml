@@ -33,19 +33,31 @@ jobs:
           fi
           sleep $((RANDOM % 20700))
 
-      # Checkout after the sleep so the push is on top of the latest main
-      - uses: actions/checkout@v5
+      # Each of today's 1-5 commits goes to a random public repo (list fetched live,
+      # so new repos are picked up). A repo that refuses the push (e.g. branch
+      # protection) is just skipped and another one is tried.
+      - name: Commit 1-5 times across public repos
         if: env.SKIP != '1'
-
-      - name: Commit 1-5 times
-        if: env.SKIP != '1'
+        env:
+          GH_TOKEN: ${{ secrets.PAT }}
         run: |
-          git config user.name "1Dhairyak"
-          git config user.email "186465149+1Dhairyak@users.noreply.github.com"
-          N=$((RANDOM % 5 + 1))
-          for i in $(seq 1 $N); do
-            date -u +"%Y-%m-%dT%H:%M:%SZ #$i" >> log.txt
-            git add log.txt
-            git commit -m "daily log $(date -u +%F) #$i"
+          [ -n "$GH_TOKEN" ] || { echo "PAT secret is missing"; exit 1; }
+          git config --global user.name "1Dhairyak"
+          git config --global user.email "186465149+1Dhairyak@users.noreply.github.com"
+          mapfile -t REPOS < <(gh repo list 1Dhairyak -L 200 --visibility public --source --no-archived \
+            --json name,defaultBranchRef --jq '.[] | select((.defaultBranchRef.name // "") != "") | .name')
+          echo "${#REPOS[@]} candidate repos"
+          N=$((RANDOM % 5 + 1)); DONE=0; TRY=0
+          while [ $DONE -lt $N ] && [ $TRY -lt 15 ]; do
+            TRY=$((TRY + 1))
+            REPO=${REPOS[RANDOM % ${#REPOS[@]}]}
+            DIR="w$TRY"
+            git clone -q --depth 1 "https://x-access-token:$GH_TOKEN@github.com/1Dhairyak/$REPO.git" "$DIR" || continue
+            mkdir -p "$DIR/.activity"
+            date -u +"%Y-%m-%dT%H:%M:%SZ" >> "$DIR/.activity/log.txt"
+            git -C "$DIR" add .activity/log.txt
+            git -C "$DIR" commit -qm "chore: activity log $(date -u +%F) [skip ci]"
+            if git -C "$DIR" push -q; then DONE=$((DONE + 1)); echo "committed to $REPO"; else echo "push refused: $REPO"; fi
           done
-          git push
+          echo "$DONE/$N commits made"
+          [ $DONE -gt 0 ]
