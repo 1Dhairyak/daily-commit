@@ -2,7 +2,11 @@
 
 on:
   schedule:
-    - cron: '5 0 * * *'   # 00:05 UTC, then random sleep below
+    # 4 slots/day; only the slot picked for today commits (see "Pick slot")
+    - cron: '5 0 * * *'
+    - cron: '5 6 * * *'
+    - cron: '5 12 * * *'
+    - cron: '5 18 * * *'
   workflow_dispatch:
 
 permissions:
@@ -13,14 +17,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
-      - uses: actions/checkout@v5
-
-      # ponytail: random window is ~6h (Actions job limit), not 24h; add a second cron to widen it
-      - name: Random delay
+      # Today's slot (0-3) is derived from the date, so all 4 runs agree on it.
+      # Winner sleeps 0-5h45m -> commit lands at a random time across the whole UTC day.
+      # ponytail: if GitHub delays the 18:05 run past midnight, the date shifts and that day may be missed; rare
+      - name: Pick slot
         if: github.event_name == 'schedule'
-        run: sleep $((RANDOM % 20700))
+        run: |
+          SLOT=$(( $(date -u +%F | cksum | cut -d' ' -f1) % 4 ))
+          HOUR=$(echo "${{ github.event.schedule }}" | cut -d' ' -f2)
+          if [ $((HOUR / 6)) -ne $SLOT ]; then
+            echo "Not today's slot ($SLOT), skipping"
+            echo "SKIP=1" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          sleep $((RANDOM % 20700))
+
+      # Checkout after the sleep so the push is on top of the latest main
+      - uses: actions/checkout@v5
+        if: env.SKIP != '1'
 
       - name: Commit 1-5 times
+        if: env.SKIP != '1'
         run: |
           git config user.name "1Dhairyak"
           git config user.email "186465149+1Dhairyak@users.noreply.github.com"
