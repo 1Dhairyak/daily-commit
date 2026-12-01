@@ -23,7 +23,8 @@ jobs:
       - name: Pick slot
         if: github.event_name == 'schedule'
         run: |
-          SLOT=$(( $(date -u +%F | cksum | cut -d' ' -f1) % 4 ))
+          H=$(date -u +%F | md5sum | cut -c1-8)
+          SLOT=$((16#$H % 4))
           HOUR=$(echo "${{ github.event.schedule }}" | cut -d' ' -f2)
           if [ $((HOUR / 6)) -ne $SLOT ]; then
             echo "Not today's slot ($SLOT), skipping"
