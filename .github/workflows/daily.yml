@@ -1,4 +1,4 @@
-name: daily-commit
+﻿name: daily-commit
 
 on:
   schedule:
@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # ponytail: random window is ~6h (Actions job limit), not 24h; add a second cron to widen it
       - name: Random delay
