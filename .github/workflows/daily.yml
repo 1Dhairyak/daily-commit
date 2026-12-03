@@ -33,10 +33,10 @@ jobs:
           fi
           sleep $((RANDOM % 20700))
 
-      # Each of today's 1-5 commits goes to a random public repo (list fetched live,
+      # Each of today's 7-8 commits goes to a random public repo (list fetched live,
       # so new repos are picked up). A repo that refuses the push (e.g. branch
       # protection) is just skipped and another one is tried.
-      - name: Commit 1-5 times across public repos
+      - name: Commit 7-8 times across public repos
         if: env.SKIP != '1'
         env:
           GH_TOKEN: ${{ secrets.PAT }}
@@ -47,8 +47,8 @@ jobs:
           mapfile -t REPOS < <(gh repo list 1Dhairyak -L 200 --visibility public --source --no-archived \
             --json name,defaultBranchRef --jq '.[] | select((.defaultBranchRef.name // "") != "") | .name')
           echo "${#REPOS[@]} candidate repos"
-          N=$((RANDOM % 5 + 1)); DONE=0; TRY=0
-          while [ $DONE -lt $N ] && [ $TRY -lt 15 ]; do
+          N=$((RANDOM % 2 + 7)); DONE=0; TRY=0
+          while [ $DONE -lt $N ] && [ $TRY -lt 30 ]; do
             TRY=$((TRY + 1))
             REPO=${REPOS[RANDOM % ${#REPOS[@]}]}
             DIR="w$TRY"
