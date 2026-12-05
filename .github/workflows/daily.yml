@@ -1,12 +1,10 @@
-﻿name: daily-commit
+name: daily-commit
 
 on:
   schedule:
-    # 4 slots/day; only the slot picked for today commits (see "Pick slot")
-    - cron: '5 0 * * *'
-    - cron: '5 6 * * *'
-    - cron: '5 12 * * *'
-    - cron: '5 18 * * *'
+    # Every 2h. GitHub often runs these hours late or drops them, so every run
+    # commits on its own: no single "winner" slot that a delay can make miss a day.
+    - cron: '17 */2 * * *'
   workflow_dispatch:
 
 permissions:
@@ -15,29 +13,12 @@ permissions:
 jobs:
   commit:
     runs-on: ubuntu-latest
-    timeout-minutes: 360
+    timeout-minutes: 15
     steps:
-      # Today's slot (0-3) is derived from the date, so all 4 runs agree on it.
-      # Winner sleeps 0-5h45m -> commit lands at a random time across the whole UTC day.
-      # ponytail: if GitHub delays the 18:05 run past midnight, the date shifts and that day may be missed; rare
-      - name: Pick slot
-        if: github.event_name == 'schedule'
-        run: |
-          H=$(date -u +%F | md5sum | cut -c1-8)
-          SLOT=$((16#$H % 4))
-          HOUR=$(echo "${{ github.event.schedule }}" | cut -d' ' -f2)
-          if [ $((HOUR / 6)) -ne $SLOT ]; then
-            echo "Not today's slot ($SLOT), skipping"
-            echo "SKIP=1" >> "$GITHUB_ENV"
-            exit 0
-          fi
-          sleep $((RANDOM % 20700))
-
-      # Each of today's 7-8 commits goes to a random public repo (list fetched live,
+      # Each run makes 1-2 commits (~12-24/day); each goes to a random public repo (list fetched live,
       # so new repos are picked up). A repo that refuses the push (e.g. branch
       # protection) is just skipped and another one is tried.
-      - name: Commit 7-8 times across public repos
-        if: env.SKIP != '1'
+      - name: Commit 1-2 times across public repos
         env:
           GH_TOKEN: ${{ secrets.PAT }}
         run: |
@@ -47,8 +28,8 @@ jobs:
           mapfile -t REPOS < <(gh repo list 1Dhairyak -L 200 --visibility public --source --no-archived \
             --json name,defaultBranchRef --jq '.[] | select((.defaultBranchRef.name // "") != "") | .name')
           echo "${#REPOS[@]} candidate repos"
-          N=$((RANDOM % 2 + 7)); DONE=0; TRY=0
-          while [ $DONE -lt $N ] && [ $TRY -lt 30 ]; do
+          N=$((RANDOM % 2 + 1)); DONE=0; TRY=0
+          while [ $DONE -lt $N ] && [ $TRY -lt 10 ]; do
             TRY=$((TRY + 1))
             REPO=${REPOS[RANDOM % ${#REPOS[@]}]}
             DIR="w$TRY"
